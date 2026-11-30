@@ -29,8 +29,9 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -47,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
@@ -56,11 +56,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -273,12 +270,19 @@ private fun VerseOfTheDay(vm: AppViewModel, onOpenReader: () -> Unit, onGestureC
         if (unlocked > seenUnlocked) pagerState.animateScrollToPage(unlocked - 1)
         seenUnlocked = unlocked
     }
-    // Tinggi kartu tetap. Terbuka hanya menggulir teks di bawah judul, jadi bagian atas kartu tetap di tempatnya.
+    // Tertutup: tinggi tetap VOTD_CARD_HEIGHT supaya beranda tidak bergeser. Terbuka: tinggi mengikuti seluruh teks.
+    // Kartu yang terbuka melaporkan tinggi aslinya (fullHeightPx), lalu pager beranimasi ke tinggi itu.
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(pagerState.currentPage) { expanded = false }
+    var fullHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val cardHeight by animateDpAsState(
+        targetValue = if (expanded && fullHeightPx > 0) with(density) { fullHeightPx.toDp() } else VOTD_CARD_HEIGHT,
+        label = "votdHeight",
+    )
     HorizontalPager(
         state = pagerState,
-        modifier = Modifier.fillMaxWidth().height(VOTD_CARD_HEIGHT).padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().height(cardHeight).padding(top = 8.dp),
         // Jarak antarkartu saat digeser: tanpa ini tepi kartu saling menempel.
         pageSpacing = 12.dp,
         key = { it },
@@ -296,6 +300,7 @@ private fun VerseOfTheDay(vm: AppViewModel, onOpenReader: () -> Unit, onGestureC
             onToggle = { expanded = !expanded },
             onOpenReader = onOpenReader,
             onGestureChanged = onGestureChanged,
+            onNaturalHeight = { fullHeightPx = it },
         )
     }
 }
@@ -323,6 +328,7 @@ private fun VerseOfTheDayCard(
     onToggle: () -> Unit,
     onOpenReader: () -> Unit,
     onGestureChanged: (Boolean) -> Unit,
+    onNaturalHeight: (Int) -> Unit,
 ) {
     val onGestureChangedState = rememberUpdatedState(onGestureChanged)
     val ayahs by produceState<List<AyahDetail>>(emptyList(), range, settings.translationIds, translations) {
@@ -359,12 +365,13 @@ private fun VerseOfTheDayCard(
                 }
             },
     ) {
-        // Judul tetap di atas; teks ayat di kolom ini bisa digulir saat terbuka. Di keadaan tertutup teksnya dipotong.
-        val scroll = rememberScrollState()
-        LaunchedEffect(expanded) { scroll.scrollTo(0) }
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(gradient, shape)) {
+            // Terbuka: kolom diukur dengan tinggi aslinya (wrapContentHeight tanpa batas), lalu dilaporkan ke pager.
+            // Tertutup: kolom mengisi kartu dan teks dipotong di 4 baris.
             Column(
-                Modifier.fillMaxSize().background(gradient, shape).padding(20.dp),
+                (if (expanded) Modifier.wrapContentHeight(unbounded = true) else Modifier.fillMaxSize())
+                    .onSizeChanged { if (expanded) onNaturalHeight(it.height) }
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -384,11 +391,7 @@ private fun VerseOfTheDayCard(
                     }
                 }
                 Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clipToBounds()
-                        .then(if (expanded) Modifier.verticalScroll(scroll).fadingBottomEdge() else Modifier),
+                    (if (expanded) Modifier else Modifier.weight(1f)).fillMaxWidth().clipToBounds(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (ayahs.isNotEmpty()) {
@@ -428,19 +431,6 @@ private fun VerseOfTheDayCard(
         }
     }
 }
-
-/**
- * Memudar di tepi bawah area yang bisa digulir, supaya baris yang terpotong terlihat sebagai "masih ada lanjutannya",
- * bukan teks yang rusak.
- */
-private fun Modifier.fadingBottomEdge(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(
-            brush = Brush.verticalGradient(0.82f to Color.Black, 1f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
-        )
-    }
 
 /** Buang penanda catatan kaki (<sup>…</sup>) dan tag lain dari teks terjemahan. */
 internal fun plainTranslation(raw: String): String =
