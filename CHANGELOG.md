@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com). Versions follow semantic versioning (`vX.Y.Z` git tags).
 
 ## [Unreleased]
+
+## [0.8.10] - 2026-11-30
 ### Fixed
 - Kartu Ayat hari ini: saat terbuka, tinggi kartu mengikuti seluruh teks (tidak lagi tetap 300 dp dengan teks digulir).
 
