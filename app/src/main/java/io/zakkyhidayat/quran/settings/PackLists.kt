@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -208,6 +209,11 @@ internal fun DownloadedPackRow(
                             enabled = updater.updating == null,
                             icon = AppIcons.Refresh,
                         )
+                    }
+                    if (deletable) {
+                        IconButton(onClick = onDelete) {
+                            Icon(AppIcons.Delete, contentDescription = stringResource(R.string.delete))
+                        }
                     }
                     control()
                 }

@@ -118,10 +118,7 @@ Tab **Beranda** ([zakkyhidayat/quran#1](https://github.com/zakkyhidayat/quran/pu
 - Tema dan topik ayat memakai pilihan di Pengaturan > Terjemahan: bahasa aplikasi (bawaan), bahasa sistem, atau English /
   Indonesia. Pilihan "app" dan "system" menampilkan bahasa yang dipakai di bawah judulnya. Bahasa tanpa terjemahan di
   `quran.db` jatuh ke teks Inggris QUL. Dibaca lewat `AppLanguage.extrasLanguage` oleh `MushafRepository`.
-- Ketuk kartu "Ayat hari ini" di beranda membuka teks penuhnya dan tinggi kartu ikut membesar sesuai teks (animasi
-  tinggi pager). Tertutup, tinggi tetap 300 dp dan teks dipotong 4 baris. Judul dan baris surah tetap di tempatnya; tidak
-  ada gulir di dalam kartu. Tombol "Buka di pembaca" selalu tampil di tengah bawah kartu, dan ruang untuknya selalu disediakan.
-  Ketuk lagi untuk menciutkan; geser ke kartu lain juga menciutkannya. Tombol itu yang membuka halaman, bukan ketukan kartu.
+- Ketuk kartu "Ayat hari ini" di beranda membuka teks penuhnya. Isi kartu selalu disusun penuh di posisi yang sama, lalu viewport membesar atau memotongnya: judul, baris surah, dan teks tidak bergeser saat dibuka atau ditutup. Tertutup, tinggi tetap 300 dp dan bagian bawah memudar di atas tombol. Terbuka, tinggi kartu menjadi seluruh isi halaman aktif. Tombol "Buka di pembaca" selalu tampil di tengah bawah kartu. Ketuk lagi untuk menciutkan; geser ke kartu lain juga menciutkannya. Tombol itu yang membuka halaman, bukan ketukan kartu. Panah sebelumnya dan berikutnya di baris surah melengkapi geser (alternatif untuk pengguna yang tidak bisa menggeser).
 - Ketuk ayat yang sudah terpilih di mushaf membatalkan pilihannya (sorotan dan lembar ayat tertutup); ketuk ayat lain
   memilihnya. Ketuk latar halaman juga membatalkan, seperti sebelumnya.
 - Tautan Notifications ada di Pengaturan > Pengingat dan membuka setelan notifikasi Android; status izin tampil ringkas

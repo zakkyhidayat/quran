@@ -23,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -30,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
@@ -37,6 +39,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
@@ -264,22 +270,22 @@ private fun VerseOfTheDay(vm: AppViewModel, onOpenReader: () -> Unit, onGestureC
     }
     val ranges = remember(pool, day) { Collections.picksForDay(pool, day) }
     val pagerState = rememberPagerState(initialPage = unlocked - 1) { unlocked }
+    val scope = rememberCoroutineScope()
     // Saat potongan baru terbuka dan aplikasi sedang dibuka, pager pindah ke potongan itu.
     var seenUnlocked by remember { mutableIntStateOf(unlocked) }
     LaunchedEffect(unlocked) {
         if (unlocked > seenUnlocked) pagerState.animateScrollToPage(unlocked - 1)
         seenUnlocked = unlocked
     }
-    // Tertutup: tinggi tetap VOTD_CARD_HEIGHT supaya beranda tidak bergeser. Terbuka: tinggi mengikuti seluruh teks.
-    // Kartu yang terbuka melaporkan tinggi aslinya (fullHeightPx), lalu pager beranimasi ke tinggi itu.
+    // Isi kartu selalu disusun penuh di posisi yang sama. Tertutup: viewport 300 dp memotongnya dan tombol di bawah
+    // memudar. Terbuka: viewport membesar sampai seluruh isi halaman aktif (tinggi yang diukur per halaman).
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(pagerState.currentPage) { expanded = false }
-    var fullHeightPx by remember { mutableIntStateOf(0) }
+    val fullHeights = remember { mutableStateMapOf<Int, Int>() }
     val density = LocalDensity.current
-    val cardHeight by animateDpAsState(
-        targetValue = if (expanded && fullHeightPx > 0) with(density) { fullHeightPx.toDp() } else VOTD_CARD_HEIGHT,
-        label = "votdHeight",
-    )
+    val collapsedPx = with(density) { VOTD_CARD_HEIGHT.toPx().toInt() }
+    val targetPx = if (expanded) maxOf(collapsedPx, fullHeights[pagerState.currentPage] ?: collapsedPx) else collapsedPx
+    val cardHeight by animateDpAsState(targetValue = with(density) { targetPx.toDp() }, label = "votdHeight")
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxWidth().height(cardHeight).padding(top = 8.dp),
@@ -300,12 +306,17 @@ private fun VerseOfTheDay(vm: AppViewModel, onOpenReader: () -> Unit, onGestureC
             onToggle = { expanded = !expanded },
             onOpenReader = onOpenReader,
             onGestureChanged = onGestureChanged,
-            onNaturalHeight = { fullHeightPx = it },
+            onNaturalHeight = { fullHeights[page] = it },
+            onPrevious = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
+            onNext = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
         )
     }
 }
 
 private val VOTD_CARD_HEIGHT = 300.dp
+
+/** Ruang di bawah isi kartu untuk tombol "Buka di pembaca". */
+private val VOTD_BUTTON_ZONE = 72.dp
 
 private val DAILY_SLOT_LABELS = listOf(
     R.string.home_votd_morning,
@@ -329,6 +340,8 @@ private fun VerseOfTheDayCard(
     onOpenReader: () -> Unit,
     onGestureChanged: (Boolean) -> Unit,
     onNaturalHeight: (Int) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
 ) {
     val onGestureChangedState = rememberUpdatedState(onGestureChanged)
     val ayahs by produceState<List<AyahDetail>>(emptyList(), range, settings.translationIds, translations) {
@@ -346,6 +359,8 @@ private fun VerseOfTheDayCard(
     val gradient = Brush.linearGradient(
         listOf(container, lerp(container, MaterialTheme.colorScheme.surfaceContainerHigh, 0.28f)),
     )
+    val fadeTo = lerp(container, MaterialTheme.colorScheme.surfaceContainerHigh, 0.28f)
+    val fadeAlpha by animateFloatAsState(targetValue = if (expanded) 0f else 1f, label = "votdFade")
     Card(
         onClick = { if (r != null) onToggle() },
         enabled = r != null,
@@ -365,12 +380,14 @@ private fun VerseOfTheDayCard(
                 }
             },
     ) {
-        Box(Modifier.fillMaxSize().background(gradient, shape)) {
-            // Terbuka: kolom diukur dengan tinggi aslinya (wrapContentHeight tanpa batas), lalu dilaporkan ke pager.
-            // Tertutup: kolom mengisi kartu dan teks dipotong di 4 baris.
+        Box(Modifier.fillMaxSize().background(gradient, shape).clipToBounds()) {
+            // Isi selalu disusun penuh (tinggi alami) dan rata atas, jadi judul dan teks tidak bergeser saat kartu membuka.
             Column(
-                (if (expanded) Modifier.wrapContentHeight(unbounded = true) else Modifier.fillMaxSize())
-                    .onSizeChanged { if (expanded) onNaturalHeight(it.height) }
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .wrapContentHeight(unbounded = true)
+                    .onSizeChanged { onNaturalHeight(it.height) }
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -379,47 +396,54 @@ private fun VerseOfTheDayCard(
                     Text(stringResource(R.string.home_votd), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp).weight(1f))
                     Text(slotLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
                         r?.let { "${surahs[it.surah]?.nameLatin.orEmpty()} $it" }.orEmpty(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    // Nomor hanya tampil bila ada lebih dari satu potongan terbuka; kartu yang belum waktunya tidak dibocorkan.
+                    // Nomor dan panah hanya tampil bila ada lebih dari satu potongan terbuka; kartu yang belum waktunya tidak dibocorkan.
                     if (total > 1) {
-                        Text("${page + 1}/$total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-                Column(
-                    (if (expanded) Modifier else Modifier.weight(1f)).fillMaxWidth().clipToBounds(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (ayahs.isNotEmpty()) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
-                                ayahs.joinToString(" ") { it.arabic },
-                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = arabicFont, lineHeight = MaterialTheme.typography.bodyLarge.fontSize * 1.8f),
-                                textAlign = TextAlign.Start,
-                                modifier = Modifier.fillMaxWidth(),
-                                maxLines = if (expanded) Int.MAX_VALUE else 4,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        val translation = ayahs.mapNotNull { a -> a.translations.firstOrNull()?.text?.let(::plainTranslation)?.takeIf { it.isNotBlank() } }
-                        if (translation.isNotEmpty()) {
-                            Text(
-                                translation.joinToString(" "),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = if (expanded) Int.MAX_VALUE else 4,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onPrevious, enabled = page > 0) {
+                                Icon(AppIcons.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_ayah))
+                            }
+                            Text("${page + 1}/$total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            IconButton(onClick = onNext, enabled = page < total - 1) {
+                                Icon(AppIcons.KeyboardArrowRight, contentDescription = stringResource(R.string.next_ayah))
+                            }
                         }
                     }
                 }
-                // Ruang tombol selalu disediakan di bawah teks, jadi teks tidak tertutup tombol.
-                Spacer(Modifier.height(48.dp))
+                if (ayahs.isNotEmpty()) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            ayahs.joinToString(" ") { it.arabic },
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = arabicFont, lineHeight = MaterialTheme.typography.bodyLarge.fontSize * 1.8f),
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    val translation = ayahs.mapNotNull { a -> a.translations.firstOrNull()?.text?.let(::plainTranslation)?.takeIf { it.isNotBlank() } }
+                    if (translation.isNotEmpty()) {
+                        Text(
+                            translation.joinToString(" "),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+                // Ruang tombol di bawah isi: saat tertutup dipotong dan memudar, saat terbuka tampil penuh.
+                Spacer(Modifier.height(VOTD_BUTTON_ZONE))
             }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(VOTD_BUTTON_ZONE)
+                    .alpha(fadeAlpha)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, fadeTo))),
+            )
             if (r != null) {
                 FilledTonalButton(
                     onClick = { vm.goToAyah(r.surah, r.from); onOpenReader() },
