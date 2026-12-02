@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions follow semantic
 
 ## [Unreleased]
 
+## [0.8.11] - 2026-12-02
+### Changed
+- Kartu Ayat hari ini: isi disusun penuh di posisi tetap lalu dipotong saat tertutup dan membesar saat terbuka, sehingga judul dan teks tidak bergeser. Panah sebelumnya dan berikutnya di baris surah.
+- Paket terunduh: tombol hapus terlihat di baris, selain geser yang tetap ada.
+
 ## [0.8.10] - 2026-11-30
 ### Fixed
 - Kartu Ayat hari ini: saat terbuka, tinggi kartu mengikuti seluruh teks (tidak lagi tetap 300 dp dengan teks digulir).
