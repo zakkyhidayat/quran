@@ -104,6 +104,8 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     // Memasang Baseline Profile saat aplikasi dipasang dari luar Play Store (APK GitHub).
+    // Posisi lipatan (engsel) untuk layout ponsel lipat; lihat ui/FoldPosture.kt.
+    implementation(libs.androidx.window)
     implementation(libs.androidx.profileinstaller)
     "baselineProfile"(project(":baselineprofile"))
     implementation(libs.androidx.compose.ui.tooling.preview)

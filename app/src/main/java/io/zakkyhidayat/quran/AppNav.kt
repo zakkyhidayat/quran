@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import io.zakkyhidayat.quran.ui.rememberVerticalHinge
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -135,9 +137,11 @@ fun AppNav(vm: AppViewModel, settings: AppSettings) {
 
     // Tanpa panel samping, konten satu panel dipusatkan; dengan dua panel pembaca mengisi sisanya dari kiri.
     val contentMaxWidth = if (expanded) Dp.Infinity else CONTENT_MAX_WIDTH_DP.dp
+    // Ponsel lipat yang terbuka: dua panel dipisah di engsel vertikal supaya tidak ada konten yang melintasinya.
+    val hinge = if (expanded) rememberVerticalHinge() else null
     Row(horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center) {
         if (expanded) {
-            Surface(Modifier.width(360.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(Modifier.width(hinge?.leftSegment ?: 360.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 IndexScreen(
                     vm = vm,
                     onOpenReader = openReader,
@@ -148,6 +152,7 @@ fun AppNav(vm: AppViewModel, settings: AppSettings) {
                     onOpenHome = openHome,
                 )
             }
+            if (hinge != null) Spacer(Modifier.width(hinge.hingeWidth))
         }
         // Latar buram di belakang NavHost: pudar antarlayar tidak membuka jendela kosong/hitam.
         Surface(Modifier.weight(1f).widthIn(max = contentMaxWidth), color = MaterialTheme.colorScheme.background) {
