@@ -350,6 +350,7 @@ em { font-style: italic; }
 .btn:hover { box-shadow: var(--elevation-1); }
 .btn:active { border-radius: var(--shape-lg); }
 .btn.lg:active { border-radius: var(--shape-xl); }
+@media (max-width: 559px) { .actions .btn { width: 100%; padding-inline: var(--space-5); flex-wrap: wrap; text-align: center; } }
 .badge { background: color-mix(in srgb, var(--on-primary) 18%, transparent); padding: 2px var(--space-2); border-radius: var(--shape-full); }
 
 /* Chips */
@@ -358,7 +359,8 @@ em { font-style: italic; }
 
 /* Hero */
 .hero { padding: var(--space-8) 0 var(--space-6); overflow-x: clip; }
-.hero-grid { display: grid; gap: var(--space-8); align-items: center; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); align-items: center; }
+.hero-copy, .card .copy { min-width: 0; }
 .hero h1 { margin: var(--space-4) 0 var(--space-5); font-size: clamp(40px, 9vw, 57px); line-height: 1.12; text-wrap: balance; }
 .hero h1 em { color: var(--primary); }
 .hero .lead { max-width: 30em; }
@@ -405,7 +407,7 @@ em { font-style: italic; }
 
 /* Feature cards: tonal containers with a tonal stage for the screenshots */
 .feature { padding: var(--space-3) 0; }
-.card { background: var(--surface-container-low); border-radius: var(--shape-xxl); padding: var(--space-5); display: grid; gap: var(--space-6); }
+.card { background: var(--surface-container-low); border-radius: var(--shape-xxl); padding: var(--space-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
 .card .copy { display: grid; gap: var(--space-4); align-content: center; padding: var(--space-2); }
 .kicker { display: flex; align-items: center; gap: var(--space-3); }
 .seat { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: var(--tertiary-container); flex: none; }
@@ -463,9 +465,13 @@ em { font-style: italic; }
 
 /* Reveal on scroll: spatial spring for movement, effects spring for opacity */
 .js .reveal { opacity: 0; transform: translateY(32px) scale(.985); }
+.no-reveal .reveal { opacity: 1; transform: none; }
 .js .reveal.in { opacity: 1; transform: none; transition: transform var(--motion-spatial-slow), opacity var(--motion-effects-slow); }
 .js .reveal.in .stage .phone { animation: rise var(--motion-spatial-default-duration) var(--motion-spatial-default-easing) both; animation-delay: calc(var(--n, 0) * var(--stagger-list)); }
 @keyframes rise { from { transform: translateY(36px); opacity: 0; } }
+
+@media (min-width: 840px) { .hero-phones .phone { width: clamp(120px, 14vw, 180px); } .hero-phones .b { width: clamp(140px, 17vw, 215px); } }
+@media (max-width: 419px) { .hero-phones { gap: var(--space-2); } .hero-phones .phone { width: 26vw; } .hero-phones .b { width: 31vw; } }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

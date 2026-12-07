@@ -1,5 +1,6 @@
 // Quran landing page behaviour: theme choice, reveal on scroll, digit roll. No network requests.
 (function () {
+  window.__quranReady = true; // Tells the inline fallback in <head> that this script ran.
   var root = document.documentElement;
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
