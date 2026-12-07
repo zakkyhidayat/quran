@@ -8,7 +8,9 @@
   var buttons = document.querySelectorAll('[data-theme-choice]');
   var sources = document.querySelectorAll('picture source[media*="prefers-color-scheme"]');
   var DARK = '(prefers-color-scheme: dark)';
-  function apply(choice) {
+  var themeTimer;
+  function apply(choice, animate) {
+    if (animate) { root.classList.add('theming'); clearTimeout(themeTimer); themeTimer = setTimeout(function () { root.classList.remove('theming'); }, 400); }
     if (choice === 'light' || choice === 'dark') root.dataset.theme = choice; else delete root.dataset.theme;
     sources.forEach(function (s) { s.media = choice === 'dark' ? 'all' : choice === 'light' ? 'not all' : DARK; });
     buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice)); });
@@ -17,7 +19,7 @@
   var saved = 'auto';
   try { saved = localStorage.getItem('theme') || 'auto'; } catch (e) {}
   apply(saved);
-  buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.themeChoice); }); });
+  buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.themeChoice, true); }); });
 
   // Digit roll: each digit sits in its own cell and rolls up, right to left.
   document.querySelectorAll('[data-roll]').forEach(function (el) {
@@ -39,6 +41,12 @@
     });
     if (reduced) el.classList.add('rolled');
   });
+
+  // The slow hero shape only turns while the hero is on screen.
+  var stageEl = document.querySelector('.hero-stage');
+  if (stageEl && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) { entries.forEach(function (en) { stageEl.classList.toggle('paused', !en.isIntersecting); }); }).observe(stageEl);
+  }
 
   // Reveal on scroll: one spring per section; screenshots rise one after another.
   var items = document.querySelectorAll('.reveal');
