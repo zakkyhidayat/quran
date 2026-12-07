@@ -435,6 +435,9 @@ em { font-style: italic; }
 .tone-secondary { background: var(--secondary-container); color: var(--on-secondary-container); } .tone-secondary .deco { color: var(--secondary); opacity: .16; }
 .tone-tertiary { background: var(--tertiary-container); color: var(--on-tertiary-container); } .tone-tertiary .deco { color: var(--tertiary); opacity: .18; }
 .stage .phones { align-items: flex-end; }
+/* Phones run past the stage floor, so the 8px hover lift never shows a gap under them. */
+.stage .phones { margin-bottom: calc(-1 * var(--space-4)); }
+.stage .scroller { padding-top: var(--space-3); }
 .stage .phone { width: clamp(150px, 42vw, 230px); }
 .stage .phones.one .phone { width: clamp(170px, 52vw, 260px); }
 .stage .frame { border-end-start-radius: 0; border-end-end-radius: 0; padding-bottom: 0; }
