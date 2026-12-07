@@ -458,6 +458,9 @@ em { font-style: italic; }
 .install .copy .note { color: var(--on-surface-variant); }
 .install .actions { margin-top: var(--space-4); }
 
+.support-card .actions { margin-top: 0; }
+@media (min-width: 840px) { .support-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .support-card .actions { padding-inline-end: var(--space-6); } }
+
 /* Footer */
 .footer { margin-top: var(--space-12); padding: var(--space-8) 0 var(--space-12); background: var(--surface-container); border-start-start-radius: var(--shape-xxl); border-start-end-radius: var(--shape-xxl); color: var(--on-surface-variant); }
 .footer .wrap { display: grid; gap: var(--space-3); max-width: 760px; }
