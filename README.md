@@ -26,6 +26,8 @@ appearance.
 All versions and release notes:
 [releases page](https://github.com/zakkyhidayat/quran/releases).
 
+Website with screenshots of every feature in light and dark: [zakkyhidayat.github.io/quran](https://zakkyhidayat.github.io/quran/).
+
 ## Shared details
 
 - First-run setup downloads the Qur'an database and all 604 page fonts from the stable `quran-data` release; neither is

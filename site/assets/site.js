@@ -1,0 +1,55 @@
+// Quran landing page behaviour: theme choice, reveal on scroll, digit roll. No network requests.
+(function () {
+  var root = document.documentElement;
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Theme: "Auto" follows the system. The choice also switches the screenshots.
+  var buttons = document.querySelectorAll('[data-theme-choice]');
+  var sources = document.querySelectorAll('picture source[media*="prefers-color-scheme"]');
+  var DARK = '(prefers-color-scheme: dark)';
+  function apply(choice) {
+    if (choice === 'light' || choice === 'dark') root.dataset.theme = choice; else delete root.dataset.theme;
+    sources.forEach(function (s) { s.media = choice === 'dark' ? 'all' : choice === 'light' ? 'not all' : DARK; });
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice)); });
+    try { if (choice === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', choice); } catch (e) {}
+  }
+  var saved = 'auto';
+  try { saved = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(saved);
+  buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.themeChoice); }); });
+
+  // Digit roll: each digit sits in its own cell and rolls up, right to left.
+  document.querySelectorAll('[data-roll]').forEach(function (el) {
+    var text = el.dataset.roll;
+    el.textContent = '';
+    el.setAttribute('role', 'img');
+    var chars = text.split('');
+    chars.forEach(function (ch, i) {
+      var cell = document.createElement('span');
+      cell.className = 'roll-cell';
+      cell.setAttribute('aria-hidden', 'true');
+      var strip = document.createElement('span');
+      var d = parseInt(ch, 10);
+      strip.style.setProperty('--d', d);
+      strip.style.setProperty('--i', chars.length - 1 - i);
+      for (var n = 0; n <= 9; n++) { var g = document.createElement('i'); g.textContent = n; strip.appendChild(g); }
+      cell.appendChild(strip);
+      el.appendChild(cell);
+    });
+    if (reduced) el.classList.add('rolled');
+  });
+
+  // Reveal on scroll: one spring per section; screenshots rise one after another.
+  var items = document.querySelectorAll('.reveal');
+  items.forEach(function (s) { s.querySelectorAll('.stage .phone').forEach(function (p, i) { p.style.setProperty('--n', Math.min(i, 5)); }); });
+  if (!('IntersectionObserver' in window)) { items.forEach(function (s) { s.classList.add('in'); s.querySelectorAll('[data-roll]').forEach(function (r) { r.classList.add('rolled'); }); }); return; }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      en.target.classList.add('in');
+      en.target.querySelectorAll('[data-roll]').forEach(function (r) { r.classList.add('rolled'); });
+      io.unobserve(en.target);
+    });
+  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.08 });
+  items.forEach(function (s) { io.observe(s); });
+})();

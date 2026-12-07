@@ -47,3 +47,13 @@ this app. Ayah text and translations are not taken from it.
 | AndroidX Benchmark (baseline profile generation) | Apache-2.0 |
 | fontTools (`tools/build_db.py`) | MIT |
 | materialyoucolor (`tools/gen_colors.py`) | MIT |
+
+## Website (`site/`)
+
+The landing page is plain HTML and CSS with no third-party scripts, and it loads nothing from other hosts.
+
+| Part | License |
+|------|---------|
+| Google Sans Flex, Fraunces and Google Sans Code (variable fonts in `site/assets/fonts/`, from the Fontsource packages; license texts in `site/assets/fonts/LICENSE.txt`) | SIL Open Font License 1.1 |
+| Spacing, shape, motion and type tokens, adapted from the Expressive Kit `tokens.css` (Dinoy Raj) | MIT |
+| Screenshots of this app | GPL-3.0 like the app; they show Qur'an text and translations under their own terms (see above) |
