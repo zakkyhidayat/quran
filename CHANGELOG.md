@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com). Versions follow semantic versioning (`vX.Y.Z` git tags).
 
 ## [Unreleased]
+
+## [0.8.12] - 2026-12-07
 ### Fixed
 - Verse of the day card: content is top-aligned when collapsed, so the title and start of the text are visible and the bottom still fades.
 
