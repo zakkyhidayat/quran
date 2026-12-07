@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions follow semantic
 
 ## [Unreleased]
 ### Fixed
-- Kartu Ayat hari ini: isi rata atas saat tertutup, sehingga judul dan awal teks terlihat dan bagian bawah memudar.
+- Verse of the day card: content is top-aligned when collapsed, so the title and start of the text are visible and the bottom still fades.
 
 ## [0.8.11] - 2026-12-02
 ### Changed
