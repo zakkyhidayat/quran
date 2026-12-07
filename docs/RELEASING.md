@@ -62,7 +62,7 @@ Buat kunci sekali dan simpan dengan aman (pengelola kata sandi serta salinan lur
 tidak dapat diperbarui; pengguna harus menghapus lalu memasangnya kembali.
 
 ```bash
-keytool -genkeypair -v -keystore quran-release.jks -alias quran -keyalg RSA -keysize 4096 -validity 36500
+keytool -genkeypair -v -keystore quran-release.jks -alias quran-m3e -keyalg RSA -keysize 4096 -validity 36500
 ```
 
 Tambahkan secret repositori berikut (Settings → Secrets and variables → Actions):
@@ -71,7 +71,7 @@ Tambahkan secret repositori berikut (Settings → Secrets and variables → Acti
 |--------|-------|
 | `RELEASE_KEYSTORE_BASE64` | `base64 -w0 quran-release.jks` (Windows Git Bash: `base64 -w0`; PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("quran-release.jks"))`) |
 | `RELEASE_KEYSTORE_PASSWORD` | Kata sandi keystore |
-| `RELEASE_KEY_ALIAS` | `quran` (atau alias yang dipilih) |
+| `RELEASE_KEY_ALIAS` | `quran-m3e` (atau alias yang dipilih) |
 | `RELEASE_KEY_PASSWORD` | Kata sandi kunci |
 
 Jangan pernah commit keystore; `*.jks` tercantum di `.gitignore`.
