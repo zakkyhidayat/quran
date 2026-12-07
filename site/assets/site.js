@@ -9,12 +9,29 @@
   var sources = document.querySelectorAll('picture source[media*="prefers-color-scheme"]');
   var DARK = '(prefers-color-scheme: dark)';
   var themeTimer;
-  function apply(choice, animate) {
-    if (animate) { root.classList.add('theming'); clearTimeout(themeTimer); themeTimer = setTimeout(function () { root.classList.remove('theming'); }, 400); }
+  function update(choice) {
     if (choice === 'light' || choice === 'dark') root.dataset.theme = choice; else delete root.dataset.theme;
     sources.forEach(function (s) { s.media = choice === 'dark' ? 'all' : choice === 'light' ? 'not all' : DARK; });
     buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice)); });
     try { if (choice === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', choice); } catch (e) {}
+  }
+  // Wait (briefly) for the screenshots on screen to switch, so the cross-fade shows the new ones.
+  function screenshotsReady() {
+    var visible = Array.prototype.filter.call(document.querySelectorAll('.frame img'), function (i) {
+      var r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    });
+    var decoded = new Promise(function (done) { setTimeout(done, 0); }).then(function () {
+      return Promise.all(visible.map(function (i) { return i.decode().catch(function () {}); }));
+    });
+    return Promise.race([decoded, new Promise(function (done) { setTimeout(done, 700); })]);
+  }
+  function apply(choice, animate) {
+    if (animate && document.startViewTransition) {
+      document.startViewTransition(function () { update(choice); return screenshotsReady(); });
+      return;
+    }
+    if (animate) { root.classList.add('theming'); clearTimeout(themeTimer); themeTimer = setTimeout(function () { root.classList.remove('theming'); }, 400); }
+    update(choice);
   }
   var saved = 'auto';
   try { saved = localStorage.getItem('theme') || 'auto'; } catch (e) {}
@@ -40,6 +57,13 @@
       el.appendChild(cell);
     });
     if (reduced) el.classList.add('rolled');
+  });
+
+  // Screenshots fade in once loaded.
+  document.querySelectorAll('.frame img').forEach(function (img) {
+    function shown() { img.classList.add('loaded'); }
+    if (img.complete && img.naturalWidth) shown();
+    else { img.addEventListener('load', shown, { once: true }); img.addEventListener('error', shown, { once: true }); }
   });
 
   // The slow hero shape only turns while the hero is on screen.
