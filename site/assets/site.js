@@ -72,6 +72,30 @@
     new IntersectionObserver(function (entries) { entries.forEach(function (en) { stageEl.classList.toggle('paused', !en.isIntersecting); }); }).observe(stageEl);
   }
 
+  // Sideways screenshot rows: size the phones so a whole number fits the row, so none is cut at the edge.
+  // The row still scrolls when there are more phones than fit.
+  function fitRows() {
+    document.querySelectorAll('.stage .scroller').forEach(function (row) {
+      var phones = row.querySelectorAll('.phone');
+      if (!phones.length) return;
+      var cs = getComputedStyle(row);
+      var gap = parseFloat(cs.columnGap) || 16;
+      var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      // Measure the stage, not the row: the row's own width is capped below, so it can't be the reference.
+      var avail = row.parentElement.clientWidth - parseFloat(getComputedStyle(row.parentElement).paddingLeft) - parseFloat(getComputedStyle(row.parentElement).paddingRight);
+      var w = avail - pad;
+      var n = Math.max(1, Math.floor((w + gap) / (150 + gap)));
+      var pw = Math.min(230, w, (w - (n - 1) * gap) / n);
+      phones.forEach(function (p) { p.style.width = pw + 'px'; });
+      // Cap the row to whole phones and centre it, so the phone at the edge is never half-visible.
+      var rowW = n >= phones.length ? avail : Math.min(avail, n * pw + (n - 1) * gap + pad);
+      row.style.maxWidth = rowW + 'px';
+      row.style.marginInline = 'auto';
+    });
+  }
+  fitRows();
+  window.addEventListener('resize', fitRows);
+
   // Reveal on scroll: one spring per section; screenshots rise one after another.
   var items = document.querySelectorAll('.reveal');
   items.forEach(function (s) { s.querySelectorAll('.stage .phone').forEach(function (p, i) { p.style.setProperty('--n', Math.min(i, 5)); }); });
