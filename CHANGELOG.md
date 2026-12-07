@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com). Versions follow semantic versioning (`vX.Y.Z` git tags).
 
 ## [Unreleased]
+### Fixed
+- Kartu Ayat hari ini: isi rata atas saat tertutup, sehingga judul dan awal teks terlihat dan bagian bawah memudar.
 
 ## [0.8.11] - 2026-12-02
 ### Changed
