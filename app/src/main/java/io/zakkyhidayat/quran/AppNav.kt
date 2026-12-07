@@ -23,7 +23,9 @@ import io.zakkyhidayat.quran.ui.predictivePopEnter
 import io.zakkyhidayat.quran.ui.predictivePopExit
 import io.zakkyhidayat.quran.ui.sharedAxisXEnter
 import io.zakkyhidayat.quran.ui.sharedAxisXExit
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -64,6 +67,9 @@ import io.zakkyhidayat.quran.settings.SettingsScreen
 
 // Lebar jendela "expanded" M3: daftar surah tampil permanen di samping pembaca.
 private const val EXPANDED_WIDTH_DP = 840
+// Di lebar menengah (tablet potret, ponsel lipat terbuka) layar satu panel dibatasi lebarnya dan dipusatkan, supaya
+// baris daftar dan teks tidak melebar sampai tepi layar. Ponsel (< 600 dp) tidak terpengaruh.
+private const val CONTENT_MAX_WIDTH_DP = 720
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -127,7 +133,9 @@ fun AppNav(vm: AppViewModel, settings: AppSettings) {
         vm.pendingPage.collect { page -> if (page != null) openReader() }
     }
 
-    Row {
+    // Tanpa panel samping, konten satu panel dipusatkan; dengan dua panel pembaca mengisi sisanya dari kiri.
+    val contentMaxWidth = if (expanded) Dp.Infinity else CONTENT_MAX_WIDTH_DP.dp
+    Row(horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center) {
         if (expanded) {
             Surface(Modifier.width(360.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 IndexScreen(
@@ -142,7 +150,7 @@ fun AppNav(vm: AppViewModel, settings: AppSettings) {
             }
         }
         // Latar buram di belakang NavHost: pudar antarlayar tidak membuka jendela kosong/hitam.
-        Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.weight(1f).widthIn(max = contentMaxWidth), color = MaterialTheme.colorScheme.background) {
         NavHost(
             navController = nav,
             startDestination = start,
