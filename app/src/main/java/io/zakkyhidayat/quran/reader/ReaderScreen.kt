@@ -33,7 +33,9 @@ import io.zakkyhidayat.quran.R
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
@@ -90,6 +92,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.zakkyhidayat.quran.AppViewModel
 import io.zakkyhidayat.quran.data.AyahRef
+import io.zakkyhidayat.quran.data.Surah
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import io.zakkyhidayat.quran.data.AyahRange
 import io.zakkyhidayat.quran.data.AyahText
 import io.zakkyhidayat.quran.data.BookmarkKind
@@ -105,6 +110,9 @@ import kotlinx.coroutines.flow.collectLatest
 import io.zakkyhidayat.quran.ui.reducedMotion
 
 private const val PAGE_COUNT = 604
+// Dua halaman berdampingan (buku terbuka) bila area baca cukup lebar; halaman ganjil di kanan, genap di kiri.
+private const val SPREAD_MIN_DP = 800
+private val SpreadGap = 16.dp
 private val PageMaxWidth = 640.dp
 // Margin tidak simetris: kiri rapat ke tepi layar, kanan memberi sedikit ruang.
 private val PageEndPadding = 8.dp
@@ -145,41 +153,70 @@ fun ReaderScreen(
     if (listMode) lastListMode = mode
     // Mode daftar punya pager sendiri (satu layar = satu halaman mushaf); posisinya disamakan saat berganti mode.
     val listPagerState = rememberPagerState(initialPage = startPage - 1) { PAGE_COUNT }
-    val activePager = if (listMode) listPagerState else pagerState
-    val currentPage by remember(listMode) { derivedStateOf { activePager.currentPage + 1 } }
+    // Lebar area baca: di layar lebar ada panel daftar di sampingnya. Dua halaman berdampingan bila cukup lebar.
+    val screenDp = LocalConfiguration.current.screenWidthDp
+    val readerDp = if (screenDp >= 840) screenDp - 360 else minOf(screenDp, 720)
+    val spreadOn = !listMode && readerDp >= SPREAD_MIN_DP
+    // Satu pager per buku terbuka: indeks = nomor spread (halaman ganjil dan genapnya).
+    val spreadState = rememberPagerState(initialPage = (startPage - 1) / 2) { PAGE_COUNT / 2 }
+    val currentPage by remember(listMode, spreadOn) {
+        derivedStateOf {
+            when {
+                listMode -> listPagerState.currentPage + 1
+                spreadOn -> spreadState.currentPage * 2 + 1
+                else -> pagerState.currentPage + 1
+            }
+        }
+    }
     // Ayat tujuan di mode daftar (lompat ke ayat, baca terakhir): halaman itu digulir sampai ayatnya terlihat.
     var listTargetAyah by remember { mutableStateOf(vm.selected.value) }
     var listTargetToken by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(listMode) {
+    LaunchedEffect(listMode, spreadOn) {
         vm.pendingPage.collect { page ->
             if (page != null) {
                 if (listMode) {
                     listTargetAyah = vm.selected.value
                     listTargetToken++
                 }
-                activePager.scrollToPage(page - 1)
+                when {
+                    listMode -> listPagerState.scrollToPage(page - 1)
+                    spreadOn -> spreadState.scrollToPage((page - 1) / 2)
+                    else -> pagerState.scrollToPage(page - 1)
+                }
                 vm.pendingPage.value = null
             }
         }
     }
-    // Berpindah mode tetap di halaman yang sama.
-    LaunchedEffect(listMode) {
-        if (listMode) listPagerState.scrollToPage(pagerState.currentPage) else pagerState.scrollToPage(listPagerState.currentPage)
+    // Berpindah mode (daftar, satu halaman, dua halaman) tetap di halaman yang sama.
+    var prevList by remember { mutableStateOf(listMode) }
+    var prevSpread by remember { mutableStateOf(spreadOn) }
+    LaunchedEffect(listMode, spreadOn) {
+        val pageIdx = when {
+            prevList -> listPagerState.currentPage
+            prevSpread -> spreadState.currentPage * 2
+            else -> pagerState.currentPage
+        }
+        prevList = listMode
+        prevSpread = spreadOn
+        when {
+            listMode -> listPagerState.scrollToPage(pageIdx)
+            spreadOn -> spreadState.scrollToPage(pageIdx / 2)
+            else -> pagerState.scrollToPage(pageIdx)
+        }
     }
     val prefetchContext = LocalContext.current
     val prefetchPalette = GlyphPalette.of(settings.tajweed, MaterialTheme.colorScheme.background.luminance() < 0.5f)
     LaunchedEffect(prefetchPalette) {
-        snapshotFlow { pagerState.currentPage + 1 }.collectLatest { page ->
+        snapshotFlow { currentPage }.collectLatest { page ->
             withContext(Dispatchers.IO) { prefetchPageFonts(prefetchContext, page, prefetchPalette) }
         }
     }
     // Baca terakhir mengikuti pager yang sedang aktif (mushaf atau daftar).
-    LaunchedEffect(listMode) {
-        snapshotFlow { activePager.currentPage }.collectLatest { index ->
-            vm.currentPage.value = index + 1
+    LaunchedEffect(listMode, spreadOn) {
+        snapshotFlow { currentPage }.collectLatest { page ->
+            vm.currentPage.value = page
             delay(600)
-            val page = index + 1
             // Baca terakhir per ayat: ayat yang sedang dipilih bila ada di halaman ini, kalau tidak ayat pertama halaman.
             val chosen = vm.selected.value
             val ayah = if (chosen != null && vm.mushaf.ayahPage(chosen.surah, chosen.ayah) == page) chosen else vm.mushaf.firstAyahOnPage(page)
@@ -346,7 +383,41 @@ fun ReaderScreen(
                 val blockHeight = blockWidth * PageHeightOverWidth + addedLineSpacing
                 // Di layar sempit blok menempel ke kiri; di layar lebar sisa ruang dibagi dua agar halaman tetap di tengah.
                 val startOffset = ((maxWidth - blockWidth - PageEndPadding) / 2).coerceAtLeast(0.dp) - bleed
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                if (spreadOn) {
+                    val halfWidth = (maxWidth - SpreadGap) / 2
+                    val spreadBlockWidth = minOf(
+                        halfWidth - PageEndPadding,
+                        PageMaxWidth,
+                        (maxHeight - MushafPageExtraHeight).coerceAtLeast(0.dp) / PageHeightOverWidth,
+                    )
+                    val spreadBlockHeight = spreadBlockWidth * PageHeightOverWidth + MushafPageExtraHeight
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        HorizontalPager(
+                            state = spreadState,
+                            reverseLayout = true,
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { spread ->
+                            Row(
+                                Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(selected) {
+                                        detectTapGestures(onTap = { if (selected != null) vm.clearSelection() })
+                                    },
+                                horizontalArrangement = Arrangement.spacedBy(SpreadGap),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Buku terbuka: halaman genap di kiri, ganjil di kanan (halaman 1 di kanan).
+                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    MushafPageBlock(spread * 2 + 2, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
+                                }
+                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    MushafPageBlock(spread * 2 + 1, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
+                                }
+                            }
+                        }
+                    }
+                } else CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     HorizontalPager(
                         state = pagerState,
                         reverseLayout = true,
@@ -483,6 +554,47 @@ fun ReaderScreen(
                 onOpenAyah = { s, a -> vm.goToAyah(s, a, openSheet = true) },
                 surahNames = surahs,
             )
+        }
+    }
+}
+
+/** Satu halaman mushaf (teks dan ukuran) untuk mode dua halaman berdampingan. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MushafPageBlock(
+    page: Int,
+    blockWidth: Dp,
+    blockHeight: Dp,
+    selected: AyahRef?,
+    tajweed: Boolean,
+    surahs: Map<Int, Surah>,
+    vm: AppViewModel,
+    onSurahClick: (Int) -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    val lines by produceState<List<PageLine>?>(null, page) { value = vm.mushaf.page(page) }
+    val ayahTexts by produceState<List<AyahText>>(emptyList(), page) { value = vm.mushaf.pageAyahs(page) }
+    Box(Modifier.size(blockWidth, blockHeight), contentAlignment = Alignment.Center) {
+        Crossfade(
+            targetState = lines,
+            animationSpec = reducedMotion(motion.defaultEffectsSpec()),
+            label = "mushafPageLoad",
+        ) { loaded ->
+            if (loaded == null) {
+                LoadingIndicator(Modifier.size(56.dp))
+            } else {
+                MushafPage(
+                    pageSize = DpSize(blockWidth, blockHeight),
+                    page = page,
+                    lines = loaded,
+                    ayahTexts = ayahTexts,
+                    surahs = surahs,
+                    selected = selected,
+                    onAyahClick = { vm.toggleAyahSelection(it) },
+                    tajweed = tajweed,
+                    onSurahClick = onSurahClick,
+                )
+            }
         }
     }
 }
