@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com). Versions follow semantic versioning (`vX.Y.Z` git tags).
 
 ## [Unreleased]
+### Fixed
+- Auto backup: an empty or corrupt snapshot in the backup folder no longer stops every later backup. Unreadable snapshots are skipped, empty or corrupt ones are removed, and a failed write no longer hides its own error.
 
 ## [0.8.12] - 2026-12-07
 ### Fixed

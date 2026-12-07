@@ -7,13 +7,17 @@ import io.zakkyhidayat.quran.settings.SettingsRepository
 import io.zakkyhidayat.quran.settings.ThemeMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 // Application biasa (bukan QuranApp) agar tes tidak memuat font dari aset saat mulai.
 @RunWith(RobolectricTestRunner::class)
@@ -133,5 +137,48 @@ class BookmarkAndBackupTest {
             ),
         )
         assertEquals(listOf("quran-autobackup-2.json", "quran-autobackup-1.json"), removed)
+    }
+
+    @Test
+    fun scanSkipsUnreadableSnapshotsInsteadOfStoppingBackup() {
+        val good = JSONObject().put("n", 1)
+        val newer = JSONObject().put("n", 2)
+        val scan = Backup.scanSnapshots(listOf("a", "b", "c", "d"), { it }) { name ->
+            when (name) {
+                "a" -> good
+                "b" -> throw Backup.CorruptSnapshotException("kosong")
+                "c" -> throw IOException("bukan cadangan yang didukung")
+                else -> newer
+            }
+        }
+        assertEquals(listOf(good, newer), scan.readable)
+        // Hanya yang rusak yang dicatat untuk dihapus; yang tidak didukung bisa milik versi aplikasi lain.
+        assertEquals(setOf("b"), scan.corrupt)
+    }
+
+    @Test
+    fun scanWithOnlyUnreadableSnapshotsStillSucceeds() {
+        val scan = Backup.scanSnapshots(listOf("a"), { it }) { throw Backup.CorruptSnapshotException("kosong") }
+        assertTrue(scan.readable.isEmpty())
+        assertEquals(setOf("a"), scan.corrupt)
+    }
+
+    @Test
+    fun emptyAndBrokenSnapshotFilesAreCorruptButForeignOnesAreNot() {
+        fun snapshot(name: String, text: String) = Uri.fromFile(File(context.cacheDir, name).apply { writeText(text) })
+        for ((name, text) in listOf("empty.json" to "", "blank.json" to "  \n", "broken.json" to "{\"format\":")) {
+            try {
+                Backup.readSnapshot(context, snapshot(name, text))
+                fail("$name harus dianggap rusak")
+            } catch (e: Backup.CorruptSnapshotException) {
+                // Diharapkan.
+            }
+        }
+        try {
+            Backup.readSnapshot(context, snapshot("foreign.json", """{"format":"lain","version":1}"""))
+            fail("Format asing harus ditolak")
+        } catch (e: IOException) {
+            assertFalse(e is Backup.CorruptSnapshotException)
+        }
     }
 }

@@ -32,6 +32,31 @@ object Backup {
 
     data class Result(val bookmarksAdded: Int, val bookmarksRemoved: Int = 0)
 
+    /** Isi snapshot tidak bisa diurai (kosong atau JSON rusak), biasanya sisa tulis yang gagal. Aman dihapus. */
+    internal class CorruptSnapshotException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+    internal class SnapshotScan(val readable: List<JSONObject>, val corrupt: Set<String>)
+
+    /**
+     * Baca snapshot dari yang tertua. Snapshot yang tidak bisa dibaca dilewati supaya satu berkas buruk tidak menghentikan
+     * cadangan otomatis selamanya. Yang isinya rusak dicatat di `corrupt` untuk dibersihkan; yang tidak didukung atau
+     * gagal dibuka sementara hanya dilewati, tidak dihapus (bisa berasal dari versi aplikasi lain).
+     */
+    internal fun <T> scanSnapshots(documents: List<T>, name: (T) -> String, read: (T) -> JSONObject): SnapshotScan {
+        val readable = mutableListOf<JSONObject>()
+        val corrupt = mutableSetOf<String>()
+        for (document in documents) {
+            try {
+                readable += read(document)
+            } catch (e: CorruptSnapshotException) {
+                corrupt += name(document)
+            } catch (e: IOException) {
+                // Dilewati.
+            }
+        }
+        return SnapshotScan(readable, corrupt)
+    }
+
     private fun read(context: Context, uri: Uri): JSONObject? {
         val text = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
         if (text.isNullOrBlank()) return null
@@ -105,10 +130,9 @@ object Backup {
         withContext(Dispatchers.IO) {
             if (!DocumentsContract.isTreeUri(treeUri)) throw IOException("URI cadangan otomatis bukan folder")
 
-            val snapshots = listAutoBackups(context, treeUri)
+            val scan = scanSnapshots(listAutoBackups(context, treeUri), { it.name }) { readSnapshot(context, it.uri) }
             var latest: JSONObject? = null
-            snapshots.forEach { document ->
-                val json = readSnapshot(context, document.uri)
+            scan.readable.forEach { json ->
                 bookmarks.merge(bookmarksOf(json), deletionsOf(json))
                 latest = json
             }
@@ -129,17 +153,21 @@ object Backup {
                     ?: throw IOException("Tidak bisa menulis berkas cadangan")
                 out.bufferedWriter().use { it.write(payload.toString(2)) }
             } catch (e: Exception) {
-                DocumentsContract.deleteDocument(context.contentResolver, documentUri)
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, documentUri) }
                 throw e
             }
 
+            // Snapshot rusak tidak dihitung ke batas tiga, supaya tidak mengusir snapshot yang masih bisa dipakai.
             val current = listAutoBackups(context, treeUri)
-            val toDelete = autoBackupNamesToDelete(current.map { it.name to it.modified }).toSet()
-            current.filter { it.name in toDelete }.forEach { old ->
+            val (broken, usable) = current.partition { it.name in scan.corrupt }
+            val toDelete = autoBackupNamesToDelete(usable.map { it.name to it.modified }).toSet()
+            usable.filter { it.name in toDelete }.forEach { old ->
                 if (!DocumentsContract.deleteDocument(context.contentResolver, old.uri)) {
                     throw IOException("Tidak bisa menghapus cadangan lama: ${old.name}")
                 }
             }
+            // Pembersihan sisa tulis yang gagal: bila gagal dihapus, dicoba lagi pada cadangan berikutnya.
+            broken.forEach { runCatching { DocumentsContract.deleteDocument(context.contentResolver, it.uri) } }
         }
 
     internal fun autoBackupNamesToDelete(entries: List<Pair<String, Long>>): List<String> =
@@ -222,13 +250,14 @@ object Backup {
         return documents.sortedWith(compareBy<AutoBackupDocument> { it.modified }.thenBy { it.name })
     }
 
-    private fun readSnapshot(context: Context, uri: Uri): JSONObject {
+    internal fun readSnapshot(context: Context, uri: Uri): JSONObject {
         val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: throw IOException("Tidak bisa membaca snapshot cadangan")
+        if (text.isBlank()) throw CorruptSnapshotException("Snapshot cadangan kosong")
         val json = try {
             JSONObject(text)
         } catch (e: Exception) {
-            throw IOException("Snapshot cadangan rusak", e)
+            throw CorruptSnapshotException("Snapshot cadangan rusak", e)
         }
         if (json.optString("format") != FORMAT || json.optInt("version") > VERSION) {
             throw IOException("Snapshot bukan cadangan yang didukung aplikasi ini")
