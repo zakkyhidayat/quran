@@ -386,7 +386,7 @@ private fun VerseOfTheDayCard(
                 Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .wrapContentHeight(unbounded = true)
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
                     .onSizeChanged { onNaturalHeight(it.height) }
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
