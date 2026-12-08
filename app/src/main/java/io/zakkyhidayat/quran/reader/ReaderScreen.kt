@@ -34,10 +34,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -159,12 +164,16 @@ fun ReaderScreen(
     val readerDp = if (screenDp >= 840) screenDp - 360 else minOf(screenDp, 720)
     val spreadOn = !listMode && readerDp >= SPREAD_MIN_DP
     // Satu pager per buku terbuka: indeks = nomor spread (halaman ganjil dan genapnya).
-    val spreadState = rememberPagerState(initialPage = (startPage - 1) / 2) { PAGE_COUNT / 2 }
+    // Nomor spread (dua halaman) yang sedang tampil; digeser langsung oleh gestur, tanpa pager.
+    var spreadIdx by remember { mutableIntStateOf((startPage - 1) / 2) }
+    var turnDir by remember { mutableIntStateOf(0) }   // +1 maju, -1 mundur, 0 diam
+    val turn = remember { Animatable(0f) }             // progres membalik halaman 0..1
+    var turnWidthPx by remember { mutableFloatStateOf(1f) }
     val currentPage by remember(listMode, spreadOn) {
         derivedStateOf {
             when {
                 listMode -> listPagerState.currentPage + 1
-                spreadOn -> spreadState.currentPage * 2 + 1
+                spreadOn -> spreadIdx * 2 + 1
                 else -> pagerState.currentPage + 1
             }
         }
@@ -182,7 +191,7 @@ fun ReaderScreen(
                 }
                 when {
                     listMode -> listPagerState.scrollToPage(page - 1)
-                    spreadOn -> spreadState.scrollToPage((page - 1) / 2)
+                    spreadOn -> spreadIdx = (page - 1) / 2
                     else -> pagerState.scrollToPage(page - 1)
                 }
                 vm.pendingPage.value = null
@@ -195,14 +204,14 @@ fun ReaderScreen(
     LaunchedEffect(listMode, spreadOn) {
         val pageIdx = when {
             prevList -> listPagerState.currentPage
-            prevSpread -> spreadState.currentPage * 2
+            prevSpread -> spreadIdx * 2
             else -> pagerState.currentPage
         }
         prevList = listMode
         prevSpread = spreadOn
         when {
             listMode -> listPagerState.scrollToPage(pageIdx)
-            spreadOn -> spreadState.scrollToPage(pageIdx / 2)
+            spreadOn -> spreadIdx = pageIdx / 2
             else -> pagerState.scrollToPage(pageIdx)
         }
     }
@@ -392,61 +401,106 @@ fun ReaderScreen(
                         (maxHeight - MushafPageExtraHeight).coerceAtLeast(0.dp) / PageHeightOverWidth,
                     )
                     val spreadBlockHeight = spreadBlockWidth * PageHeightOverWidth + MushafPageExtraHeight
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        HorizontalPager(
-                            state = spreadState,
-                            reverseLayout = true,
-                            beyondViewportPageCount = 1,
-                            modifier = Modifier.fillMaxSize(),
-                        ) { spread ->
-                            // Posisi spread dikunci di tempatnya (pager hanya dipakai untuk gestur dan status), jadi tidak
-                            // ada geser. Pergantian halaman: halaman yang keluar berputar di tulang buku seperti kertas
-                            // yang dibalik, dan spread berikutnya terlihat di bawahnya.
-                            val d = spreadState.getOffsetDistanceInPages(spread)
-                            val tFwd = if (d < 0f && d > -1f) -d else 0f   // halaman kanan dibalik ke kiri (maju)
-                            val tBack = if (d > 0f && d < 1f) d else 0f    // halaman kiri dibalik ke kanan (mundur)
-                            val spreadOnTop = kotlin.math.abs(d) < 0.5f
-                            Row(
-                                Modifier
-                                    .fillMaxSize()
-                                    .zIndex(if (spreadOnTop) 1f else 0f)
-                                    .graphicsLayer { translationX = d * size.width }
-                                    .pointerInput(selected) {
-                                        detectTapGestures(onTap = { if (selected != null) vm.clearSelection() })
-                                    },
-                                horizontalArrangement = Arrangement.spacedBy(SpreadGap),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                // Buku terbuka: halaman genap di kiri, ganjil di kanan (halaman 1 di kanan).
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .graphicsLayer {
-                                            transformOrigin = TransformOrigin(1f, 0.5f)
-                                            rotationY = 180f * tBack
-                                            cameraDistance = 12f * density
-                                            alpha = if (tBack >= 0.5f) 0f else 1f
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    MushafPageBlock(spread * 2 + 2, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
-                                }
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .graphicsLayer {
-                                            transformOrigin = TransformOrigin(0f, 0.5f)
-                                            rotationY = -180f * tFwd
-                                            cameraDistance = 12f * density
-                                            alpha = if (tFwd >= 0.5f) 0f else 1f
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    MushafPageBlock(spread * 2 + 1, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
-                                }
+                    val outIdx = spreadIdx
+                    val inIdx = (spreadIdx + turnDir).coerceIn(0, PAGE_COUNT / 2 - 1)
+                    val p = turn.value
+                    val turning = turnDir != 0 && p > 0f
+                    val fwd = turnDir > 0
+                    val rollEasing = reducedMotion(motion.defaultSpatialSpec<Float>())
+                    val scopeSettle = scope
+                    // Satu lapisan = satu baris dengan dua paruh; paruh kosong (null) tidak menggambar apa-apa.
+                    @Composable
+                    fun RowScope.Half(page: Int?, mod: Modifier) {
+                        Box(mod.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            if (page != null) {
+                                MushafPageBlock(page, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
                             }
+                        }
+                    }
+                    @Composable
+                    fun Layer(left: Int?, right: Int?, leftMod: Modifier, rightMod: Modifier) {
+                        Row(
+                            Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(SpreadGap),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Half(left, leftMod)
+                            Half(right, rightMod)
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .onSizeChanged { turnWidthPx = it.width.toFloat() }
+                            .pointerInput(Unit) {
+                                var dragSum = 0f
+                                suspend fun settle() {
+                                    val dir = turnDir
+                                    if (dir != 0 && turn.value > 0.35f) {
+                                        turn.animateTo(1f, rollEasing)
+                                        turnDir = 0
+                                        spreadIdx = (spreadIdx + dir).coerceIn(0, PAGE_COUNT / 2 - 1)
+                                    } else {
+                                        turn.animateTo(0f, rollEasing)
+                                        turnDir = 0
+                                    }
+                                    turn.snapTo(0f)
+                                }
+                                detectHorizontalDragGestures(
+                                    onDragStart = { dragSum = 0f },
+                                    onDragEnd = { scopeSettle.launch { settle() } },
+                                    onDragCancel = { scopeSettle.launch { settle() } },
+                                    onHorizontalDrag = { change, amount ->
+                                        change.consume()
+                                        dragSum += amount
+                                        // Arah dikunci pada gestur pertama; gulungan mengikuti jarak geseran.
+                                        if (turnDir == 0) {
+                                            turnDir = when {
+                                                dragSum > 12f && spreadIdx < PAGE_COUNT / 2 - 1 -> 1
+                                                dragSum < -12f && spreadIdx > 0 -> -1
+                                                else -> 0
+                                            }
+                                        }
+                                        if (turnDir != 0) {
+                                            val frac = (kotlin.math.abs(dragSum) / turnWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                            scopeSettle.launch { turn.snapTo(frac) }
+                                        }
+                                    },
+                                )
+                            }
+                            .pointerInput(selected) {
+                                detectTapGestures(onTap = { if (selected != null) vm.clearSelection() })
+                            },
+                    ) {
+                        if (!turning) {
+                            // Diam: dua halaman spread saat ini.
+                            Layer(outIdx * 2 + 2, outIdx * 2 + 1, Modifier, Modifier)
+                            // Spread tetangga dimuat diam-diam (tak terlihat) agar saat dibalik halamannya sudah siap.
+                            val hidden = Modifier.graphicsLayer { alpha = 0f }
+                            val hasNext = outIdx + 1 < PAGE_COUNT / 2
+                            val hasPrev = outIdx - 1 >= 0
+                            Layer(if (hasNext) (outIdx + 1) * 2 + 2 else null, if (hasNext) (outIdx + 1) * 2 + 1 else null, hidden, hidden)
+                            Layer(if (hasPrev) (outIdx - 1) * 2 + 2 else null, if (hasPrev) (outIdx - 1) * 2 + 1 else null, hidden, hidden)
+                        } else if (fwd) {
+                            // Maju: halaman kanan berikutnya di bawah; halaman kiri tetap; halaman kanan saat ini berputar ke kiri.
+                            Layer(null, inIdx * 2 + 1, Modifier, Modifier)
+                            Layer(outIdx * 2 + 2, null, Modifier, Modifier)
+                            Layer(null, outIdx * 2 + 1, Modifier, Modifier.graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                rotationY = -180f * p
+                                cameraDistance = 12f * density
+                                alpha = if (p >= 0.5f) 0f else 1f
+                            })
+                        } else {
+                            // Mundur: halaman kiri sebelumnya di bawah; halaman kanan tetap; halaman kiri saat ini berputar ke kanan.
+                            Layer(inIdx * 2 + 2, null, Modifier, Modifier)
+                            Layer(null, outIdx * 2 + 1, Modifier, Modifier)
+                            Layer(outIdx * 2 + 2, null, Modifier.graphicsLayer {
+                                transformOrigin = TransformOrigin(1f, 0.5f)
+                                rotationY = 180f * p
+                                cameraDistance = 12f * density
+                                alpha = if (p >= 0.5f) 0f else 1f
+                            }, Modifier)
                         }
                     }
                 } else CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
