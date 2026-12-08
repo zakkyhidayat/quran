@@ -76,6 +76,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
+import io.zakkyhidayat.quran.BuildConfig
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -406,10 +407,15 @@ fun ReaderScreen(
                     )
                     val spreadBlockHeight = spreadBlockWidth * PageHeightOverWidth + MushafPageExtraHeight
                     val outIdx = spreadIdx
-                    val inIdx = (spreadIdx + turnDir).coerceIn(0, PAGE_COUNT / 2 - 1)
-                    val p = turn.value
-                    val turning = turnDir != 0 && p > 0f
-                    val fwd = turnDir > 0
+                    // Mode debug (hanya build debug): file filesDir/roll.txt berisi "arah progres sentuhX" untuk memeriksa
+                    // gulungan tanpa geseran. Tidak aktif di rilis.
+                    val dbg = if (BuildConfig.DEBUG) readRollDebug(LocalContext.current) else null
+                    val dirNow = dbg?.dir ?: turnDir
+                    val inIdx = (spreadIdx + dirNow).coerceIn(0, PAGE_COUNT / 2 - 1)
+                    val p = dbg?.progress ?: turn.value
+                    val touchNow = dbg?.touchX ?: touchX
+                    val turning = dirNow != 0 && p > 0f
+                    val fwd = dirNow > 0
                     val rollEasing = reducedMotion(motion.defaultSpatialSpec<Float>())
                     val gapPx = with(LocalDensity.current) { SpreadGap.toPx() }
                     val scopeSettle = scope
@@ -496,7 +502,7 @@ fun ReaderScreen(
                                 val roll = pageRoll
                                 if (roll != null) {
                                     val w = size.width
-                                    val touchU = (touchX - spineFwd).coerceAtLeast(0f)
+                                    val touchU = (touchNow - spineFwd).coerceAtLeast(0f)
                                     val axis = touchU * (1f - p)
                                     roll.set(w, size.height, spineFwd, pageWPx, axis, (2f * (pageWPx - axis) / kotlin.math.PI.toFloat()).coerceAtLeast(1f), mirror = false)
                                     renderEffect = roll.effect.asComposeRenderEffect()
@@ -518,7 +524,7 @@ fun ReaderScreen(
                                 val roll = pageRoll
                                 if (roll != null) {
                                     val w = size.width
-                                    val touchU = (pageWPxB - touchX).coerceAtLeast(0f)
+                                    val touchU = (pageWPxB - touchNow).coerceAtLeast(0f)
                                     val axis = touchU * (1f - p)
                                     roll.set(w, size.height, pageWPxB, pageWPxB, axis, (2f * (pageWPxB - axis) / kotlin.math.PI.toFloat()).coerceAtLeast(1f), mirror = true)
                                     renderEffect = roll.effect.asComposeRenderEffect()
@@ -713,4 +719,18 @@ private fun MushafPageBlock(
             }
         }
     }
+}
+
+private data class RollDebug(val dir: Int, val progress: Float, val touchX: Float)
+
+/** Mode debug membaca "arah progres sentuhX" dari filesDir/roll.txt (lihat pemakaian di ReaderScreen). */
+private fun readRollDebug(context: android.content.Context): RollDebug? {
+    val f = java.io.File(context.filesDir, "roll.txt")
+    if (!f.exists()) return null
+    val parts = f.readText().trim().split(" ")
+    return RollDebug(
+        dir = parts.getOrNull(0)?.toIntOrNull() ?: 0,
+        progress = parts.getOrNull(1)?.toFloatOrNull() ?: 0f,
+        touchX = parts.getOrNull(2)?.toFloatOrNull() ?: 540f,
+    )
 }
