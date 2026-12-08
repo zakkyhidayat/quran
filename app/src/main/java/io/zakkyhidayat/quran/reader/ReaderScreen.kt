@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -169,6 +171,8 @@ fun ReaderScreen(
     var turnDir by remember { mutableIntStateOf(0) }   // +1 maju, -1 mundur, 0 diam
     val turn = remember { Animatable(0f) }             // progres membalik halaman 0..1
     var turnWidthPx by remember { mutableFloatStateOf(1f) }
+    var touchX by remember { mutableFloatStateOf(0f) }
+    val pageRoll = remember { if (android.os.Build.VERSION.SDK_INT >= 33) PageRoll() else null }
     val currentPage by remember(listMode, spreadOn) {
         derivedStateOf {
             when {
@@ -407,6 +411,7 @@ fun ReaderScreen(
                     val turning = turnDir != 0 && p > 0f
                     val fwd = turnDir > 0
                     val rollEasing = reducedMotion(motion.defaultSpatialSpec<Float>())
+                    val gapPx = with(LocalDensity.current) { SpreadGap.toPx() }
                     val scopeSettle = scope
                     // Satu lapisan = satu baris dengan dua paruh; paruh kosong (null) tidak menggambar apa-apa.
                     @Composable
@@ -447,7 +452,7 @@ fun ReaderScreen(
                                     turn.snapTo(0f)
                                 }
                                 detectHorizontalDragGestures(
-                                    onDragStart = { dragSum = 0f },
+                                    onDragStart = { offset -> dragSum = 0f; touchX = offset.x },
                                     onDragEnd = { scopeSettle.launch { settle() } },
                                     onDragCancel = { scopeSettle.launch { settle() } },
                                     onHorizontalDrag = { change, amount ->
@@ -485,22 +490,47 @@ fun ReaderScreen(
                             // Maju: halaman kanan berikutnya di bawah; halaman kiri tetap; halaman kanan saat ini berputar ke kiri.
                             Layer(null, inIdx * 2 + 1, Modifier, Modifier)
                             Layer(outIdx * 2 + 2, null, Modifier, Modifier)
-                            Layer(null, outIdx * 2 + 1, Modifier, Modifier.graphicsLayer {
-                                transformOrigin = TransformOrigin(0f, 0.5f)
-                                rotationY = -180f * p
-                                cameraDistance = 12f * density
-                                alpha = if (p >= 0.5f) 0f else 1f
-                            })
+                            val pageWPx = (turnWidthPx - gapPx) / 2f
+                            val spineFwd = pageWPx + gapPx
+                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                val roll = pageRoll
+                                if (roll != null) {
+                                    val w = size.width
+                                    val touchU = (touchX - spineFwd).coerceAtLeast(0f)
+                                    val axis = touchU * (1f - p)
+                                    roll.set(w, size.height, spineFwd, pageWPx, axis, (2f * (pageWPx - axis) / kotlin.math.PI.toFloat()).coerceAtLeast(1f), mirror = false)
+                                    renderEffect = roll.effect.asComposeRenderEffect()
+                                } else {
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    rotationY = -180f * p
+                                    cameraDistance = 12f * density
+                                    alpha = if (p >= 0.5f) 0f else 1f
+                                }
+                            }) {
+                                Layer(null, outIdx * 2 + 1, Modifier, Modifier)
+                            }
                         } else {
                             // Mundur: halaman kiri sebelumnya di bawah; halaman kanan tetap; halaman kiri saat ini berputar ke kanan.
                             Layer(inIdx * 2 + 2, null, Modifier, Modifier)
                             Layer(null, outIdx * 2 + 1, Modifier, Modifier)
-                            Layer(outIdx * 2 + 2, null, Modifier.graphicsLayer {
-                                transformOrigin = TransformOrigin(1f, 0.5f)
-                                rotationY = 180f * p
-                                cameraDistance = 12f * density
-                                alpha = if (p >= 0.5f) 0f else 1f
-                            }, Modifier)
+                            val pageWPxB = (turnWidthPx - gapPx) / 2f
+                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                val roll = pageRoll
+                                if (roll != null) {
+                                    val w = size.width
+                                    val touchU = (pageWPxB - touchX).coerceAtLeast(0f)
+                                    val axis = touchU * (1f - p)
+                                    roll.set(w, size.height, pageWPxB, pageWPxB, axis, (2f * (pageWPxB - axis) / kotlin.math.PI.toFloat()).coerceAtLeast(1f), mirror = true)
+                                    renderEffect = roll.effect.asComposeRenderEffect()
+                                } else {
+                                    transformOrigin = TransformOrigin(1f, 0.5f)
+                                    rotationY = 180f * p
+                                    cameraDistance = 12f * density
+                                    alpha = if (p >= 0.5f) 0f else 1f
+                                }
+                            }) {
+                                Layer(outIdx * 2 + 2, null, Modifier, Modifier)
+                            }
                         }
                     }
                 } else CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
