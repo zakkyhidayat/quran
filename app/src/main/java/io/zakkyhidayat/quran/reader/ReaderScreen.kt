@@ -34,6 +34,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
@@ -398,9 +399,18 @@ fun ReaderScreen(
                             beyondViewportPageCount = 1,
                             modifier = Modifier.fillMaxSize(),
                         ) { spread ->
+                            // Posisi spread dikunci di tempatnya (pager hanya dipakai untuk gestur dan status), jadi tidak
+                            // ada geser. Pergantian halaman: halaman yang keluar berputar di tulang buku seperti kertas
+                            // yang dibalik, dan spread berikutnya terlihat di bawahnya.
+                            val d = spreadState.getOffsetDistanceInPages(spread)
+                            val tFwd = if (d < 0f && d > -1f) -d else 0f   // halaman kanan dibalik ke kiri (maju)
+                            val tBack = if (d > 0f && d < 1f) d else 0f    // halaman kiri dibalik ke kanan (mundur)
+                            val spreadOnTop = kotlin.math.abs(d) < 0.5f
                             Row(
                                 Modifier
                                     .fillMaxSize()
+                                    .zIndex(if (spreadOnTop) 1f else 0f)
+                                    .graphicsLayer { translationX = d * size.width }
                                     .pointerInput(selected) {
                                         detectTapGestures(onTap = { if (selected != null) vm.clearSelection() })
                                     },
@@ -408,10 +418,32 @@ fun ReaderScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // Buku terbuka: halaman genap di kiri, ganjil di kanan (halaman 1 di kanan).
-                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .graphicsLayer {
+                                            transformOrigin = TransformOrigin(1f, 0.5f)
+                                            rotationY = 180f * tBack
+                                            cameraDistance = 12f * density
+                                            alpha = if (tBack >= 0.5f) 0f else 1f
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     MushafPageBlock(spread * 2 + 2, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
                                 }
-                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .graphicsLayer {
+                                            transformOrigin = TransformOrigin(0f, 0.5f)
+                                            rotationY = -180f * tFwd
+                                            cameraDistance = 12f * density
+                                            alpha = if (tFwd >= 0.5f) 0f else 1f
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     MushafPageBlock(spread * 2 + 1, spreadBlockWidth, spreadBlockHeight, selected, settings.tajweed, surahs, vm, onOpenSurahInfo)
                                 }
                             }
